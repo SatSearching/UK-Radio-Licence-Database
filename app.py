@@ -56,12 +56,12 @@ PAGE_SIZE_DEFAULT = 100
 DISPLAY_COLUMNS = (
     ("frequency_mhz", "Frequency (MHz)"),
     ("licensee", "Licensee"),
+    ("mode", "Mode"),
+    ("distance_miles", "Distance (mi)"),
     ("licence_number", "Licence number"),
     ("site", "Site"),
     ("ngr", "NGR"),
-    ("distance_miles", "Distance (mi)"),
     ("emission", "Emission"),
-    ("mode", "Mode"),
     ("sector", "Sector"),
 )
 
@@ -371,7 +371,9 @@ class MainWindow(QMainWindow):
         action_row.addStretch(1)
         self.location_label = QLabel("No location selected")
         action_row.addWidget(self.location_label)
-        grid.addLayout(action_row, 3, 0, 1, 4)
+        grid.setRowMinimumHeight(4, 36)
+        grid.setVerticalSpacing(8)
+        grid.addLayout(action_row, 4, 0, 1, 4)
         outer.addWidget(filters)
 
         table_row = QHBoxLayout()
