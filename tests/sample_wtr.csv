@@ -1,0 +1,21 @@
+Lic No,Licensee,Product,Latitiude,Longitude,BNG_LETTER,Freq,Channel_Width,EAC_LOCATION,EQE_EMI,TCS_NAME,VEC_GEO_NAME
+L001,Alpha Radio,Business Radio,51.4778,-0.0014,TQ388773,"145,500,000",12.5 kHz,Greenwich,11K0F3E,Test A,London
+L002,Beta Radio,Business Radio,51.5007,-0.1246,TQ300797,145.500 MHz,12.5 kHz,Westminster,11K0F3E,Test B,London
+L003,Gamma,Maritime,53.4808,-2.2426,SJ839982,156.8 MHz,25 kHz,Manchester,16K0G3E,Test C,Manchester
+L004,Delta,Maritime,55.9533,-3.1883,NT257739,156800000,25 kHz,Edinburgh,16K0G3E,Test D,Edinburgh
+L005,Echo,Aviation,51.4700,-0.4543,TQ073764,118.5 MHz,25 kHz,Heathrow,6K00A3E,Test E,London
+L006,Foxtrot,Aviation,52.4539,-1.7480,SP172840,121500000,25 kHz,Birmingham,6K00A3E,Test F,Birmingham
+L007,Golf,Amateur,53.4084,-2.9916,SJ340904,433.5 MHz,25 kHz,Liverpool,11K0F3E,Test G,Liverpool
+L008,Hotel,Amateur,55.8642,-4.2518,NS590655,145.5 MHz,25 kHz,Glasgow,11K0F3E,Test H,Glasgow
+L009,India,Test,Not set,Not set,Not set,"29,116.50000 MHz",112000 kHz,National,Not set,Test I,UK
+L010,Juliet,Test,52.2053,0.1218,TL452584,100000000,25 kHz,Cambridge,11K0F3E,Test J,Cambridge
+L011,Kilo,Business Radio,54.9783,-1.6178,NZ245648,160.0 MHz,25 kHz,Newcastle,11K0F3E,Test K,Newcastle
+L012,Lima,Business Radio,53.8008,-1.5491,SE298338,160.1 MHz,25 kHz,Leeds,11K0F3E,Test L,Leeds
+L013,Mike,Test,50.9097,-1.4044,SU419125,160.2 MHz,25 kHz,Southampton,11K0F3E,Test M,Southampton
+L014,November,Test,50.8225,-0.1372,TQ309042,160.3 MHz,25 kHz,Brighton,11K0F3E,Test N,Brighton
+L015,Oscar,Test,51.4545,-2.5879,ST587729,160.4 MHz,25 kHz,Bristol,11K0F3E,Test O,Bristol
+L016,Papa,Test,51.4816,-3.1791,ST182765,160.5 MHz,25 kHz,Cardiff,11K0F3E,Test P,Cardiff
+L017,Quebec,Test,52.4862,-1.8904,SP075868,160.6 MHz,25 kHz,Birmingham,11K0F3E,Test Q,Birmingham
+L018,Romeo,Test,54.5973,-5.9301,Not set,160.7 MHz,25 kHz,Belfast,11K0F3E,Test R,Belfast
+L019,Sierra,Test,57.1497,-2.0943,NJ943063,160.8 MHz,25 kHz,Aberdeen,11K0F3E,Test S,Aberdeen
+L020,Tango,Test,50.3755,-4.1427,SX475547,160.9 MHz,25 kHz,Plymouth,11K0F3E,Test T,Plymouth
