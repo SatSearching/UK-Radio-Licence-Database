@@ -895,6 +895,9 @@ class MainWindow(QMainWindow):
         number = row.get("licence_number")
         if number:
             title += f" ({number})"
+        mode = row.get("mode")
+        if mode:
+            title += f" — {mode}"
         self.inspector_title.setText(title)
         self.copy_frequency_button.setEnabled(frequency is not None)
         latitude, longitude = row.get("latitude"), row.get("longitude")
