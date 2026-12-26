@@ -40,7 +40,7 @@ def initialize_database(db_path):
                 frequency_mhz REAL,
                 licensee TEXT, licence_number TEXT, site TEXT, ngr TEXT,
                 emission TEXT, sector TEXT, latitude REAL, longitude REAL,
-                raw_json TEXT NOT NULL
+                raw_json TEXT NOT NULL, issue_date TEXT
             );
             CREATE INDEX IF NOT EXISTS licences_frequency ON licences(frequency_mhz);
             CREATE INDEX IF NOT EXISTS licences_sector ON licences(sector);
@@ -52,6 +52,26 @@ def initialize_database(db_path):
                 postcode TEXT PRIMARY KEY, latitude REAL NOT NULL, longitude REAL NOT NULL
             );
         """)
+        migrate_database(db)
+
+
+def migrate_database(db):
+    """Add and backfill the issue_date column on databases created by older versions."""
+    columns = {r[1] for r in db.execute("PRAGMA table_info(licences)")}
+    if not columns:
+        return
+    if "issue_date" not in columns:
+        db.execute("ALTER TABLE licences ADD COLUMN issue_date TEXT")
+    done = db.execute("SELECT 1 FROM metadata WHERE key='issue_date_backfilled'").fetchone()
+    if not done:
+        updates = []
+        for row_id, raw_json in db.execute("SELECT id, raw_json FROM licences WHERE issue_date IS NULL"):
+            date = raw_issue_date(raw_json)
+            if date:
+                updates.append((date, row_id))
+        db.executemany("UPDATE licences SET issue_date=? WHERE id=?", updates)
+        db.execute("INSERT OR REPLACE INTO metadata VALUES ('issue_date_backfilled', '1')")
+    db.execute("CREATE INDEX IF NOT EXISTS licences_issue_date ON licences(issue_date)")
 
 
 def _normalise_header(value):
@@ -94,6 +114,51 @@ def _columns(headers):
                 result[key] = normal[alias]
                 break
     return result
+
+
+_DATE_KEYS = tuple(_normalise_header(k) for k in (
+    "licence issue date", "license issue date", "issue date", "date issued", "issued",
+    "licence issued", "licence date", "grant date", "date granted", "start date",
+    "modified date", "date modified", "last modified", "last modified date", "modified",
+    "variation date", "date varied", "last varied", "change date", "date changed",
+    "last updated", "updated date", "date updated", "amended date"))
+
+
+def normalise_date(value):
+    """Return a YYYY-MM-DD string for common WTR date formats, or None."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    text = re.split(r"[T\s]", text, maxsplit=1)[0]
+    match = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", text)
+    if match:
+        year, month, day = map(int, match.groups())
+    else:
+        match = re.fullmatch(r"(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})", text)
+        if not match:
+            return None
+        day, month, year = map(int, match.groups())
+    try:
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:
+        return None
+
+
+def raw_issue_date(raw_json):
+    """Latest issue/change date found in a raw row (dict or JSON), as YYYY-MM-DD."""
+    if not raw_json:
+        return None
+    try:
+        raw = json.loads(raw_json) if isinstance(raw_json, (str, bytes)) else raw_json
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    dates = [normalise_date(v) for k, v in raw.items() if _normalise_header(str(k)) in _DATE_KEYS]
+    dates = [d for d in dates if d]
+    return max(dates) if dates else None
 
 
 def _frequency(value, header=""):
@@ -223,14 +288,16 @@ def import_csv(csv_path, db_path, progress=None, cancelled=None):
                 return (row.get(cols.get(key, "")) or "").strip()
             db.execute("""INSERT INTO licences
                 (frequency_mhz, licensee, licence_number, site, ngr, emission, sector,
-                 latitude, longitude, raw_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                 latitude, longitude, raw_json, issue_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (_frequency(value("frequency_mhz"), cols["frequency_mhz"]),
                  value("licensee"), value("licence_number"), value("site"), value("ngr"),
-                 value("emission"), value("sector"), lat, lon, json.dumps(row, ensure_ascii=False)))
+                 value("emission"), value("sector"), lat, lon, json.dumps(row, ensure_ascii=False),
+                 raw_issue_date(row)))
             count += 1
             if count % 1000 == 0 or count == total:
                 _progress(progress, count, total)
         _check_cancelled(cancelled)
+        db.execute("INSERT OR REPLACE INTO metadata VALUES ('issue_date_backfilled', '1')")
         db.execute("INSERT OR REPLACE INTO metadata VALUES ('last_updated', ?)",
                    (datetime.datetime.now(datetime.timezone.utc).isoformat(),))
     return count
@@ -321,6 +388,12 @@ def _search(filters):
     if filters.get("sector") not in (None, ""):
         where.append("sector = ? COLLATE NOCASE")
         params.append(str(filters["sector"]))
+    if filters.get("issued_since") not in (None, ""):
+        since = normalise_date(filters["issued_since"])
+        if since is None:
+            raise ValueError("Invalid date; use YYYY-MM-DD")
+        where.append("issue_date >= ?")
+        params.append(since)
     lat, lon = filters.get("latitude"), filters.get("longitude")
     has_location = lat not in (None, "") and lon not in (None, "")
     if (lat not in (None, "")) != (lon not in (None, "")):
@@ -360,7 +433,7 @@ def _search(filters):
 
 
 _SORTS = {"id", "frequency_mhz", "licensee", "licence_number", "site", "ngr",
-          "emission", "mode", "sector", "latitude", "longitude", "distance_miles"}
+          "emission", "mode", "sector", "latitude", "longitude", "distance_miles", "issue_date"}
 
 
 def _query(db, filters, sort, descending):
@@ -389,6 +462,11 @@ def _query(db, filters, sort, descending):
 def _connect(db_path):
     db = sqlite3.connect(db_path)
     db.row_factory = sqlite3.Row
+    try:
+        migrate_database(db)
+        db.commit()
+    except sqlite3.Error:
+        pass
     db.create_function("decode_mode", 2, decode_mode, deterministic=True)
     db.create_function("distance_miles", 4, lambda lat, lon, a, b:
                        None if lat is None or lon is None else haversine_miles(lat, lon, a, b),
