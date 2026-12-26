@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import html
 import json
 import os
@@ -53,11 +54,20 @@ from PySide6.QtWidgets import (
 APP_NAME = "UK Radio Licence Database"
 ORGANIZATION = "UK Radio Licence Database"
 PAGE_SIZE_DEFAULT = 100
+DATE_PRESETS = (
+    ("Any date", None),
+    ("Last 7 days", 7),
+    ("Last 30 days", 30),
+    ("Last 90 days", 90),
+    ("Last 12 months", 365),
+    ("Custom date...", "custom"),
+)
 DISPLAY_COLUMNS = (
     ("frequency_mhz", "Frequency (MHz)"),
     ("licensee", "Licensee"),
     ("mode", "Mode"),
     ("distance_miles", "Distance (mi)"),
+    ("issue_date", "Issued / Updated"),
     ("licence_number", "Licence number"),
     ("site", "Site"),
     ("ngr", "NGR"),
@@ -213,6 +223,7 @@ class RecordDetailsDialog(QDialog):
             ("latitude", "Latitude"),
             ("longitude", "Longitude"),
             ("distance_miles", "Distance (miles)"),
+            ("issue_date", "Issued / Updated"),
         ):
             value = row.get(key)
             if value is not None and value != "":
@@ -350,6 +361,14 @@ class MainWindow(QMainWindow):
         self.radius.setText("10")
         self.include_unmapped = QCheckBox("Include unmapped sites")
         self.dedupe = QCheckBox("Hide duplicate freq + licensee")
+        self.date_range = QComboBox()
+        for label, days in DATE_PRESETS:
+            self.date_range.addItem(label, days)
+        self.date_since = self._line("YYYY-MM-DD")
+        self.date_since.setEnabled(False)
+        self.date_range.currentIndexChanged.connect(
+            lambda _i: self.date_since.setEnabled(self.date_range.currentData() == "custom")
+        )
         self.resolve_button = QPushButton("Find location")
         self.resolve_button.clicked.connect(self.resolve_location)
         self.save_home_button = QPushButton("Save as home")
@@ -377,6 +396,8 @@ class MainWindow(QMainWindow):
         self._add_field(grid, 2, 2, "Emission", self.emission)
         self._add_field(grid, 2, 3, "Sector", self.sector)
         self._add_field(grid, 4, 0, "Mode", self.mode)
+        self._add_field(grid, 4, 1, "Date / Recency", self.date_range)
+        self._add_field(grid, 4, 2, "Issued/Changed since (YYYY-MM-DD)", self.date_since)
         self._add_field(grid, 3, 0, "Near postcode/place", self.location_text)
         self._add_field(grid, 3, 1, "Radius (miles)", self.radius)
         location_controls = QHBoxLayout()
@@ -713,6 +734,7 @@ class MainWindow(QMainWindow):
             "mode": self.mode.currentData() or "",
             "include_unmapped": self.include_unmapped.isChecked(),
             "dedupe": self.dedupe.isChecked(),
+            "issued_since": self._issued_since(),
         }
         if location_text and (
             self._location is None or location_text != self._resolved_location_text
@@ -730,6 +752,20 @@ class MainWindow(QMainWindow):
             filters["longitude"] = None
             filters["radius_miles"] = None
         return filters
+
+    def _issued_since(self) -> str | None:
+        choice = self.date_range.currentData()
+        if choice is None:
+            return None
+        if choice == "custom":
+            text = self.date_since.text().strip()
+            if not text:
+                return None
+            since = _backend().normalise_date(text)
+            if since is None:
+                raise ValueError("Issued/Changed since must be a date in YYYY-MM-DD format.")
+            return since
+        return (datetime.date.today() - datetime.timedelta(days=int(choice))).isoformat()
 
     @staticmethod
     def _optional_float(field: QLineEdit, name: str) -> float | None:
@@ -791,7 +827,7 @@ class MainWindow(QMainWindow):
             self._descending = not self._descending
         else:
             self._sort_field = field
-            self._descending = False
+            self._descending = field == "issue_date"
         self._page = 0
         self._start_query()
 
@@ -830,6 +866,8 @@ class MainWindow(QMainWindow):
         self.radius.setText("10")
         self.sector.setCurrentIndex(0)
         self.mode.setCurrentIndex(0)
+        self.date_range.setCurrentIndex(0)
+        self.date_since.clear()
         self.include_unmapped.setChecked(False)
         self.dedupe.setChecked(False)
         self._location = None
