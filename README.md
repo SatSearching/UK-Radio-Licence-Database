@@ -58,4 +58,6 @@ requests. A pushed `v*` tag also publishes the executable to a GitHub Release.
 
 Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal,
 hobby and other noncommercial use is permitted; commercial use is not. Ofcom
-data is subject to Ofcom's own terms.
+data is subject to Ofcom's own terms. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependency licences and
+data and map-tile attributions.
