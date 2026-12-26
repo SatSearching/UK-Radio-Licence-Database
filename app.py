@@ -85,6 +85,16 @@ def _backend() -> Any:
     return module
 
 
+BAND_PRESETS = (
+    ("All Bands", None, None),
+    ("Airband", 118.0, 137.0),
+    ("VHF Business", 138.0, 174.0),
+    ("Marine VHF", 156.0, 163.0),
+    ("PMR446", 446.0, 446.2),
+    ("UHF Business", 400.0, 470.0),
+)
+
+
 class TaskWorker(QThread):
     """Run one backend operation away from the GUI thread."""
 
@@ -339,6 +349,7 @@ class MainWindow(QMainWindow):
         self.radius = self._line("Miles")
         self.radius.setText("10")
         self.include_unmapped = QCheckBox("Include unmapped sites")
+        self.dedupe = QCheckBox("Hide duplicate freq + licensee")
         self.resolve_button = QPushButton("Find location")
         self.resolve_button.clicked.connect(self.resolve_location)
         self.save_home_button = QPushButton("Save as home")
@@ -349,31 +360,40 @@ class MainWindow(QMainWindow):
         self.clear_button = QPushButton("Clear")
         self.clear_button.clicked.connect(self.clear_filters)
 
-        self._add_field(grid, 0, 0, "Frequency (MHz)", self.frequency)
-        self._add_field(grid, 0, 1, "Minimum (MHz)", self.min_frequency)
-        self._add_field(grid, 0, 2, "Maximum (MHz)", self.max_frequency)
-        self._add_field(grid, 0, 3, "Tolerance (MHz)", tolerance_control)
-        self._add_field(grid, 1, 0, "Licensee", self.licensee)
-        self._add_field(grid, 1, 1, "Licence number", self.licence_number)
-        self._add_field(grid, 1, 2, "Emission", self.emission)
-        self._add_field(grid, 1, 3, "Sector", self.sector)
-        self._add_field(grid, 3, 0, "Mode", self.mode)
-        self._add_field(grid, 2, 0, "Near postcode/place", self.location_text)
-        self._add_field(grid, 2, 1, "Radius (miles)", self.radius)
+        preset_row = QHBoxLayout()
+        for label, low, high in BAND_PRESETS:
+            button = QPushButton(label)
+            button.clicked.connect(lambda _checked=False, lo=low, hi=high: self.apply_band_preset(lo, hi))
+            preset_row.addWidget(button)
+        preset_row.addStretch(1)
+        grid.addLayout(preset_row, 0, 0, 1, 4)
+
+        self._add_field(grid, 1, 0, "Frequency (MHz)", self.frequency)
+        self._add_field(grid, 1, 1, "Minimum (MHz)", self.min_frequency)
+        self._add_field(grid, 1, 2, "Maximum (MHz)", self.max_frequency)
+        self._add_field(grid, 1, 3, "Tolerance (MHz)", tolerance_control)
+        self._add_field(grid, 2, 0, "Licensee", self.licensee)
+        self._add_field(grid, 2, 1, "Licence number", self.licence_number)
+        self._add_field(grid, 2, 2, "Emission", self.emission)
+        self._add_field(grid, 2, 3, "Sector", self.sector)
+        self._add_field(grid, 4, 0, "Mode", self.mode)
+        self._add_field(grid, 3, 0, "Near postcode/place", self.location_text)
+        self._add_field(grid, 3, 1, "Radius (miles)", self.radius)
         location_controls = QHBoxLayout()
         location_controls.addWidget(self.resolve_button)
         location_controls.addWidget(self.save_home_button)
         location_controls.addWidget(self.include_unmapped)
-        grid.addLayout(location_controls, 2, 2, 1, 2)
+        location_controls.addWidget(self.dedupe)
+        grid.addLayout(location_controls, 3, 2, 1, 2)
         action_row = QHBoxLayout()
         action_row.addWidget(self.apply_button)
         action_row.addWidget(self.clear_button)
         action_row.addStretch(1)
         self.location_label = QLabel("No location selected")
         action_row.addWidget(self.location_label)
-        grid.setRowMinimumHeight(4, 36)
+        grid.setRowMinimumHeight(5, 36)
         grid.setVerticalSpacing(8)
-        grid.addLayout(action_row, 4, 0, 1, 4)
+        grid.addLayout(action_row, 5, 0, 1, 4)
         outer.addWidget(filters)
 
         table_row = QHBoxLayout()
@@ -692,6 +712,7 @@ class MainWindow(QMainWindow):
             "sector": self.sector.currentData() or "",
             "mode": self.mode.currentData() or "",
             "include_unmapped": self.include_unmapped.isChecked(),
+            "dedupe": self.dedupe.isChecked(),
         }
         if location_text and (
             self._location is None or location_text != self._resolved_location_text
@@ -789,6 +810,11 @@ class MainWindow(QMainWindow):
         if not self._busy:
             self._start_query()
 
+    def apply_band_preset(self, low: float | None, high: float | None) -> None:
+        self.min_frequency.setText("" if low is None else f"{low:.1f}")
+        self.max_frequency.setText("" if high is None else f"{high:.1f}")
+        self.apply_filters()
+
     def clear_filters(self) -> None:
         for field in (
             self.frequency,
@@ -805,6 +831,7 @@ class MainWindow(QMainWindow):
         self.sector.setCurrentIndex(0)
         self.mode.setCurrentIndex(0)
         self.include_unmapped.setChecked(False)
+        self.dedupe.setChecked(False)
         self._location = None
         self._resolved_location_text = None
         self.location_label.setText("No location selected")

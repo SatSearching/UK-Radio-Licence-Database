@@ -278,12 +278,16 @@ def decode_mode(emission, raw_json=None):
     code = str(emission).strip().upper()
     if not code:
         return None
+    if len(code) > 7:
+        code = code[:7]
     if code in _EXACT_MODES:
         return _EXACT_MODES[code]
-    if code.endswith("F3E"):
+    if code.endswith(("F3E", "G3E", "F3D")):
         return "Analogue (FM/NFM)"
     if code.endswith("A3E"):
         return "Analogue (AM)"
+    if code.endswith(("G7E", "G7W")):
+        return "DMR"
     if code.endswith(("F1E", "F1D", "F7W", "D7W")):
         return "Digital (Other)"
     return str(emission).strip()
@@ -373,8 +377,13 @@ def _query(db, filters, sort, descending):
     sql = f"SELECT * FROM ({base})"
     if where:
         sql += " WHERE " + " AND ".join(where)
+    params = select_params + params
+    if filters and filters.get("dedupe"):
+        sql = (f"SELECT * FROM ({sql}) WHERE id IN "
+               f"(SELECT MIN(id) FROM ({sql}) GROUP BY frequency_mhz, licensee)")
+        params = params + params
     direction = "DESC" if descending else "ASC"
-    return sql, select_params + params, f" ORDER BY {sort} {direction}, id ASC"
+    return sql, params, f" ORDER BY {sort} {direction}, id ASC"
 
 
 def _connect(db_path):
