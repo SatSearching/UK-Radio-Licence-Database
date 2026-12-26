@@ -221,7 +221,8 @@ def test_export_cancellation_is_atomic(database, tmp_path, operation):
     ("11K0F3E", "Analogue (FM/NFM)"), ("8K50F3E", "Analogue (FM/NFM)"), ("6K00A3E", "Analogue (AM)"),
     ("7K60FXE", "DMR"), ("7K60F7W", "DMR"), ("4K00F1E", "NXDN / dPMR"), ("8K30F1W", "NXDN / dPMR"),
     ("25K0D7W", "TETRA"), ("25K0G7W", "TETRA"), ("8K10F1E", "P25"), ("11K2F1E", "P25"),
-    ("12K5F1D", "Digital (Other)"), ("9K00F7W", "Digital (Other)"), ("XYZ", "XYZ"), (None, None),
+    ("16K0F3DJN", "Analogue (FM/NFM)"), ("11K0G3EJN", "Analogue (FM/NFM)"), ("7K60FXEJN", "DMR"),
+    ("4K00F1EJN", "NXDN / dPMR"), ("11K0G7WJN", "DMR"), ("12K5F1D", "Digital (Other)"), ("9K00F7W", "Digital (Other)"), ("XYZ", "XYZ"), (None, None),
 ])
 def test_decode_mode(code, mode):
     assert backend.decode_mode(code) == mode
@@ -257,3 +258,13 @@ def test_import_emission_aliases(tmp_path):
     backend.initialize_database(db)
     backend.import_csv(src, db)
     assert backend.query_licences(db, {})[0][0]["mode"] == "Analogue (FM/NFM)"
+
+
+def test_dedupe_frequency_and_licensee(tmp_path):
+    src = tmp_path / "in.csv"
+    src.write_text("FREQUENCY,LICENSEE,EMISSION_CODE\n145.5,L1,11K0F3E\n145.5,L1,11K0F3E\n145.5,L2,11K0F3E\n146.0,L1,11K0F3E\n")
+    db = tmp_path / "a.sqlite"
+    backend.initialize_database(db)
+    backend.import_csv(src, db)
+    assert backend.query_licences(db, {})[1] == 4
+    assert backend.query_licences(db, {"dedupe": True})[1] == 3
