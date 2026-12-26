@@ -53,3 +53,9 @@ python -m PyInstaller --windowed --onefile --name WTR-Browser --collect-all foli
 
 GitHub Actions runs tests and uploads the Windows executable on pushes and pull
 requests. A pushed `v*` tag also publishes the executable to a GitHub Release.
+
+## Licence
+
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal,
+hobby and other noncommercial use is permitted; commercial use is not. Ofcom
+data is subject to Ofcom's own terms.
