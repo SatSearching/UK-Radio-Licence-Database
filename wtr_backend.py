@@ -72,8 +72,9 @@ _ALIASES = {
                        "lic no", "li_name"),
     "site": ("site", "sitename", "station", "stationname", "location", "locationname", "eac_location"),
     "ngr": ("ngr", "gridreference", "nationalgridreference", "osgridreference", "gridref", "bng_letter"),
-    "emission": ("emission", "emissionclass", "emissiondesignation", "emissions", "eqe_emi",
-                 "emission / bandwidth", "bandwidth", "channel_width"),
+    "emission": ("emission", "emissioncode", "emissionclass", "classofemission",
+                 "emissiondesignator", "emissiondesignation", "emissions", "eqe_emi",
+                 "modulation", "emission / bandwidth", "bandwidth", "channel_width"),
     "sector": ("sector", "businesssector", "licencesector", "licensesector",
                "licence product", "license product", "product"),
     "latitude": ("latitude", "lat", "wgs84latitude", "latitude_wgs84", "latitiude"),
@@ -244,8 +245,34 @@ _EXACT_MODES = {
 }
 
 
-def decode_mode(emission):
+_EMISSION_KEYS = tuple(_normalise_header(k) for k in (
+    "emission", "emission code", "emission_code", "emission class", "class of emission",
+    "class_of_emission", "modulation", "emission designator", "emission_designator",
+    "emission designation", "emissions", "eqe_emi"))
+
+
+def raw_emission(raw_json):
+    """Find an emission value in a stored raw JSON row, whatever the header was called."""
+    if not raw_json:
+        return None
+    try:
+        raw = json.loads(raw_json) if isinstance(raw_json, (str, bytes)) else raw_json
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    normal = {_normalise_header(str(k)): v for k, v in raw.items()}
+    for key in _EMISSION_KEYS:
+        value = normal.get(key)
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return None
+
+
+def decode_mode(emission, raw_json=None):
     """Translate an ITU emission designator into a plain scanner mode label."""
+    if emission is None or not str(emission).strip():
+        emission = raw_emission(raw_json)
     if emission is None:
         return None
     code = str(emission).strip().upper()
@@ -285,7 +312,7 @@ def _search(filters):
             where.append(f"{key} LIKE ? ESCAPE '\\'")
             params.append(f"%{term}%")
     if filters.get("mode") not in (None, ""):
-        where.append("decode_mode(emission) = ?")
+        where.append("decode_mode(emission, raw_json) = ?")
         params.append(str(filters["mode"]))
     if filters.get("sector") not in (None, ""):
         where.append("sector = ? COLLATE NOCASE")
@@ -341,7 +368,7 @@ def _query(db, filters, sort, descending):
         select_params = list(location)
     else:
         distance, select_params = "NULL", []
-    base = f"SELECT licences.*, decode_mode(emission) AS mode, {distance} AS distance_miles FROM licences"
+    base = f"SELECT licences.*, decode_mode(emission, raw_json) AS mode, {distance} AS distance_miles FROM licences"
     # A subquery makes the computed distance usable in WHERE and ORDER BY.
     sql = f"SELECT * FROM ({base})"
     if where:
@@ -353,7 +380,7 @@ def _query(db, filters, sort, descending):
 def _connect(db_path):
     db = sqlite3.connect(db_path)
     db.row_factory = sqlite3.Row
-    db.create_function("decode_mode", 1, decode_mode, deterministic=True)
+    db.create_function("decode_mode", 2, decode_mode, deterministic=True)
     db.create_function("distance_miles", 4, lambda lat, lon, a, b:
                        None if lat is None or lon is None else haversine_miles(lat, lon, a, b),
                        deterministic=True)
