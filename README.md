@@ -61,3 +61,8 @@ hobby and other noncommercial use is permitted; commercial use is not. Ofcom
 data is subject to Ofcom's own terms. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for dependency licences and
 data and map-tile attributions.
+
+## Legal & Compliance Disclaimer
+
+* **UK Radio Law:** Exported scanner files default to receive-only (`Duplex` off), and this software does not enable transmission. Under Section 48 of the UK Wireless Telegraphy Act 2006, it is an offence to use wireless telegraphy apparatus to listen to broadcasts you are not authorised to receive (such as emergency services or private business communications) or to disclose intercepted information. Users are solely responsible for ensuring their monitoring activities comply with local laws.
+* **Data Accuracy:** Ofcom WTR records are provided as-is under the Open Government Licence. Frequencies, modes, and technical parameters can change between releases and must be verified before use.
