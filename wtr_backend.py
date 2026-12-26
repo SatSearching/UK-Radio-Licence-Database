@@ -235,6 +235,33 @@ def import_csv(csv_path, db_path, progress=None, cancelled=None):
     return count
 
 
+MODES = ("Analogue (FM/NFM)", "Analogue (AM)", "DMR", "NXDN / dPMR", "TETRA", "P25", "Digital (Other)")
+_EXACT_MODES = {
+    **dict.fromkeys(("7K60FXE", "7K60FXW", "7K60F7E", "7K60F7W"), "DMR"),
+    **dict.fromkeys(("4K00F1E", "4K00F1W", "8K30F1E", "8K30F1W"), "NXDN / dPMR"),
+    **dict.fromkeys(("25K0D7W", "25K0G7W"), "TETRA"),
+    **dict.fromkeys(("8K10F1E", "11K2F1E"), "P25"),
+}
+
+
+def decode_mode(emission):
+    """Translate an ITU emission designator into a plain scanner mode label."""
+    if emission is None:
+        return None
+    code = str(emission).strip().upper()
+    if not code:
+        return None
+    if code in _EXACT_MODES:
+        return _EXACT_MODES[code]
+    if code.endswith("F3E"):
+        return "Analogue (FM/NFM)"
+    if code.endswith("A3E"):
+        return "Analogue (AM)"
+    if code.endswith(("F1E", "F1D", "F7W", "D7W")):
+        return "Digital (Other)"
+    return str(emission).strip()
+
+
 def _search(filters):
     filters = filters or {}
     where, params = [], []
@@ -257,6 +284,9 @@ def _search(filters):
             term = str(filters[key]).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             where.append(f"{key} LIKE ? ESCAPE '\\'")
             params.append(f"%{term}%")
+    if filters.get("mode") not in (None, ""):
+        where.append("decode_mode(emission) = ?")
+        params.append(str(filters["mode"]))
     if filters.get("sector") not in (None, ""):
         where.append("sector = ? COLLATE NOCASE")
         params.append(str(filters["sector"]))
@@ -299,7 +329,7 @@ def _search(filters):
 
 
 _SORTS = {"id", "frequency_mhz", "licensee", "licence_number", "site", "ngr",
-          "emission", "sector", "latitude", "longitude", "distance_miles"}
+          "emission", "mode", "sector", "latitude", "longitude", "distance_miles"}
 
 
 def _query(db, filters, sort, descending):
@@ -311,7 +341,7 @@ def _query(db, filters, sort, descending):
         select_params = list(location)
     else:
         distance, select_params = "NULL", []
-    base = f"SELECT licences.*, {distance} AS distance_miles FROM licences"
+    base = f"SELECT licences.*, decode_mode(emission) AS mode, {distance} AS distance_miles FROM licences"
     # A subquery makes the computed distance usable in WHERE and ORDER BY.
     sql = f"SELECT * FROM ({base})"
     if where:
@@ -323,6 +353,7 @@ def _query(db, filters, sort, descending):
 def _connect(db_path):
     db = sqlite3.connect(db_path)
     db.row_factory = sqlite3.Row
+    db.create_function("decode_mode", 1, decode_mode, deterministic=True)
     db.create_function("distance_miles", 4, lambda lat, lon, a, b:
                        None if lat is None or lon is None else haversine_miles(lat, lon, a, b),
                        deterministic=True)
@@ -394,7 +425,7 @@ def _output(db_path, filters, output_path, progress, cancelled, kind):
             with open(temporary, "w", encoding="utf-8", newline="") as out:
                 if kind == "csv":
                     columns = ["Location", "Name", "Frequency", "Duplex", "Offset", "Tone",
-                               "rToneFreq", "cToneFreq", "DtcsCode", "DtcsPolarity", "Mode", "TStep", "Skip"]
+                               "rToneFreq", "cToneFreq", "DtcsCode", "DtcsPolarity", "Mode", "TStep", "Skip", "Comment"]
                     writer = csv.DictWriter(out, fieldnames=columns)
                     writer.writeheader()
                 else:
@@ -413,7 +444,8 @@ def _output(db_path, filters, output_path, progress, cancelled, kind):
                                          "Frequency": f'{row["frequency_mhz"]:.6f}',
                                          "Duplex": "off", "Offset": "0", "rToneFreq": "88.5",
                                          "cToneFreq": "88.5", "DtcsCode": "23",
-                                         "DtcsPolarity": "NN", "Mode": "FM", "TStep": "12.5"})
+                                         "DtcsPolarity": "NN", "Mode": "FM", "TStep": "12.5",
+                                         "Comment": _csv_text("Mode: " + row["mode"]) if row.get("mode") else ""})
                         count += 1
                     elif row["latitude"] is not None and row["longitude"] is not None:
                         if kind == "map":
@@ -440,6 +472,12 @@ def _output(db_path, filters, output_path, progress, cancelled, kind):
         if os.path.exists(temporary):
             os.remove(temporary)
     return count
+
+
+def _csv_text(text):
+    if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")):
+        return "'" + text
+    return text
 
 
 def export_scanner_csv(db_path, filters, output_path, progress=None, cancelled=None):

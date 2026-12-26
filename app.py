@@ -21,7 +21,7 @@ from PySide6.QtCore import (
     QUrl,
     Signal,
 )
-from PySide6.QtGui import QAction, QDesktopServices, QPalette
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -59,9 +59,10 @@ DISPLAY_COLUMNS = (
     ("licence_number", "Licence number"),
     ("site", "Site"),
     ("ngr", "NGR"),
-    ("emission", "Emission"),
-    ("sector", "Sector"),
     ("distance_miles", "Distance (mi)"),
+    ("emission", "Emission"),
+    ("mode", "Mode"),
+    ("sector", "Sector"),
 )
 
 
@@ -197,6 +198,7 @@ class RecordDetailsDialog(QDialog):
             ("site", "Site"),
             ("ngr", "National Grid Reference"),
             ("emission", "Emission"),
+            ("mode", "Mode"),
             ("sector", "Sector"),
             ("latitude", "Latitude"),
             ("longitude", "Longitude"),
@@ -328,6 +330,10 @@ class MainWindow(QMainWindow):
         self.sector = QComboBox()
         self.sector.addItem("All sectors", "")
         self.sector.setMinimumWidth(160)
+        self.mode = QComboBox()
+        self.mode.addItem("All modes", "")
+        for label in wtr_backend.MODES:
+            self.mode.addItem(label, label)
         self.location_text = self._line("Postcode or place")
         self.location_text.textChanged.connect(self._location_text_changed)
         self.radius = self._line("Miles")
@@ -351,6 +357,7 @@ class MainWindow(QMainWindow):
         self._add_field(grid, 1, 1, "Licence number", self.licence_number)
         self._add_field(grid, 1, 2, "Emission", self.emission)
         self._add_field(grid, 1, 3, "Sector", self.sector)
+        self._add_field(grid, 3, 0, "Mode", self.mode)
         self._add_field(grid, 2, 0, "Near postcode/place", self.location_text)
         self._add_field(grid, 2, 1, "Radius (miles)", self.radius)
         location_controls = QHBoxLayout()
@@ -516,7 +523,11 @@ class MainWindow(QMainWindow):
         bg = palette.color(QPalette.ColorRole.Window)
         text = palette.color(QPalette.ColorRole.WindowText)
         base = palette.color(QPalette.ColorRole.Base)
-        alternate = palette.color(QPalette.ColorRole.AlternateBase)
+        if bg.lightness() >= 128:
+            base, alternate, cell_text = QColor("#FFFFFF"), QColor("#F4F6F9"), QColor("#111111")
+        else:
+            cell_text = palette.color(QPalette.ColorRole.Text)
+            alternate = base.lighter(115)
         accent = palette.color(QPalette.ColorRole.Highlight)
         self.setStyleSheet(
             "QGroupBox { font-weight: 600; border: 1px solid palette(mid); "
@@ -525,7 +536,10 @@ class MainWindow(QMainWindow):
             "QLabel#title { font-size: 20px; font-weight: 700; }"
             "QLabel#databaseStatus, QLabel#fieldLabel { color: palette(mid); }"
             "QPushButton { padding: 6px 12px; }"
-            f"QTableView {{ background: {base.name()}; alternate-background-color: {alternate.name()}; }}"
+            f"QTableView {{ background: {base.name()}; alternate-background-color: {alternate.name()}; "
+            f"color: {cell_text.name()}; }}"
+            f"QTableView::item {{ color: {cell_text.name()}; }}"
+            f"QTableView::item:alternate {{ background: {alternate.name()}; color: {cell_text.name()}; }}"
             f"QTableView::item:selected {{ background: {accent.name()}; color: "
             f"{palette.color(QPalette.ColorRole.HighlightedText).name()}; }}"
             f"QWidget {{ color: {text.name()}; }}"
@@ -674,6 +688,7 @@ class MainWindow(QMainWindow):
             "licence_number": self.licence_number.text().strip(),
             "emission": self.emission.text().strip(),
             "sector": self.sector.currentData() or "",
+            "mode": self.mode.currentData() or "",
             "include_unmapped": self.include_unmapped.isChecked(),
         }
         if location_text and (
@@ -739,6 +754,9 @@ class MainWindow(QMainWindow):
     def _results_loaded(self, result: tuple[list[dict[str, Any]], int]) -> None:
         rows, self._total = result
         self.table_model.replace_rows(rows)
+        self.table.setColumnHidden(
+            [key for key, _ in DISPLAY_COLUMNS].index("distance_miles"), self._location is None
+        )
         self.result_label.setText(f"{self._total:,} matching licences")
         pages = max(1, (self._total + self.page_size.value() - 1) // self.page_size.value())
         self.page_label.setText(f"Page {self._page + 1} of {pages}")
@@ -783,6 +801,7 @@ class MainWindow(QMainWindow):
             field.clear()
         self.radius.setText("10")
         self.sector.setCurrentIndex(0)
+        self.mode.setCurrentIndex(0)
         self.include_unmapped.setChecked(False)
         self._location = None
         self._resolved_location_text = None
