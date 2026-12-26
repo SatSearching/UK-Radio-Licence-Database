@@ -27,8 +27,11 @@ looked up using [postcodes.io](https://postcodes.io/) and cached locally for
 subsequent offline use; a new postcode requires an internet connection. Map
 tiles and browser-based maps also require internet access. CSV columns and
 coverage can change between Ofcom releases; inspect raw fields and verify
-frequency, mode and licensing details before using exported data. Scanner
-applications may require additional field mapping for their particular devices.
+frequency, mode and licensing details before using exported data. Scanner CSV
+uses CHIRP-style columns, defaults to receive-only (`Duplex` off), FM and a
+12.5 kHz tuning step, and does not infer a mode from Ofcom emissions. Review
+and adjust those defaults for each channel; other scanner applications may
+require additional field mapping.
 
 ## Run from source
 
