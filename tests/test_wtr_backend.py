@@ -268,3 +268,52 @@ def test_dedupe_frequency_and_licensee(tmp_path):
     backend.import_csv(src, db)
     assert backend.query_licences(db, {})[1] == 4
     assert backend.query_licences(db, {"dedupe": True})[1] == 3
+
+
+def test_normalise_date_formats():
+    assert backend.normalise_date("2019-09-20 00:00:00") == "2019-09-20"
+    assert backend.normalise_date("20/09/2019") == "2019-09-20"
+    assert backend.normalise_date("2019-09-20T10:00:00") == "2019-09-20"
+    assert backend.normalise_date("31/02/2019") is None
+    assert backend.normalise_date("") is None
+
+
+def _dated_db(tmp_path):
+    csv_path = tmp_path / "dated.csv"
+    csv_path.write_text(
+        "Lic No,Licensee,Freq,Licence Issue Date,Last Modified\n"
+        "D1,Old,145.5,2019-09-20 00:00:00,\n"
+        "D2,New,146.5,01/01/2020,15/06/2024\n"
+        "D3,Undated,147.5,,\n"
+    )
+    db = tmp_path / "dated.sqlite"
+    backend.import_csv(csv_path, db)
+    return db
+
+
+def test_issue_date_import_filter_and_sort(tmp_path):
+    db = _dated_db(tmp_path)
+    rows, _ = backend.query_licences(db, {}, sort="issue_date", descending=True)
+    assert [r["issue_date"] for r in rows] == ["2024-06-15", "2019-09-20", None]
+    rows, total = backend.query_licences(db, {"issued_since": "2020-01-01"})
+    assert total == 1 and rows[0]["licensee"] == "New"
+    rows, total = backend.query_licences(db, {"issued_since": "2019-01-01", "min_frequency": 146})
+    assert total == 1
+    with pytest.raises(ValueError):
+        backend.query_licences(db, {"issued_since": "garbage"})
+
+
+def test_issue_date_migration_backfills_existing_database(tmp_path):
+    db = tmp_path / "old.sqlite"
+    with sqlite3.connect(db) as conn:
+        conn.executescript("""
+            CREATE TABLE licences (id INTEGER PRIMARY KEY, frequency_mhz REAL, licensee TEXT,
+                licence_number TEXT, site TEXT, ngr TEXT, emission TEXT, sector TEXT,
+                latitude REAL, longitude REAL, raw_json TEXT NOT NULL);
+            CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT);
+        """)
+        conn.execute("INSERT INTO licences (frequency_mhz, raw_json) VALUES (145.5, ?)",
+                     (json.dumps({"Issue Date": "20/09/2019"}),))
+    backend.initialize_database(db)
+    rows, _ = backend.query_licences(db, {"issued_since": "2019-09-01"})
+    assert rows[0]["issue_date"] == "2019-09-20"
