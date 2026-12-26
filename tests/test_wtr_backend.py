@@ -236,3 +236,24 @@ def test_mode_filter_column_and_csv_comment(database, tmp_path):
     backend.export_scanner_csv(database, {"licence_number": "L001"}, out)
     with open(out, newline="", encoding="utf-8") as handle:
         assert next(csv.DictReader(handle))["Comment"] == "Mode: Analogue (FM/NFM)"
+
+
+def test_mode_falls_back_to_raw_json(tmp_path):
+    db = tmp_path / "raw.sqlite"
+    backend.initialize_database(db)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO licences (frequency_mhz, licence_number, emission, raw_json) VALUES (?, ?, ?, ?)",
+            (450.0, "X1", None, json.dumps({"CLASS_OF_EMISSION": "7K60FXE"})),
+        )
+    rows, total = backend.query_licences(db, {"mode": "DMR"})
+    assert total == 1 and rows[0]["mode"] == "DMR"
+
+
+def test_import_emission_aliases(tmp_path):
+    src = tmp_path / "in.csv"
+    src.write_text("FREQUENCY,LI_NAME,EMISSION_CODE\n145.5,L1,11K0F3E\n")
+    db = tmp_path / "a.sqlite"
+    backend.initialize_database(db)
+    backend.import_csv(src, db)
+    assert backend.query_licences(db, {})[0][0]["mode"] == "Analogue (FM/NFM)"
