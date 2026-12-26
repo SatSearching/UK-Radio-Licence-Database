@@ -177,7 +177,7 @@ def test_chirp_export_and_clustered_map(database, tmp_path):
         reader = csv.DictReader(f)
         rows = list(reader)
     assert reader.fieldnames == ["Location", "Name", "Frequency", "Duplex", "Offset", "Tone",
-                                  "rToneFreq", "cToneFreq", "DtcsCode", "DtcsPolarity", "Mode", "TStep", "Skip"]
+                                  "rToneFreq", "cToneFreq", "DtcsCode", "DtcsPolarity", "Mode", "TStep", "Skip", "Comment"]
     assert rows[0]["Frequency"] == "145.500000"
     assert rows[0]["Mode"] == "FM"
     assert rows[0]["Duplex"] == "off"
@@ -215,3 +215,24 @@ def test_export_cancellation_is_atomic(database, tmp_path, operation):
         operation(database, {}, output, cancelled=cancelled)
     assert output.read_text(encoding="utf-8") == "original"
     assert list(tmp_path.glob("*.partial")) == []
+
+
+@pytest.mark.parametrize("code,mode", [
+    ("11K0F3E", "Analogue (FM/NFM)"), ("8K50F3E", "Analogue (FM/NFM)"), ("6K00A3E", "Analogue (AM)"),
+    ("7K60FXE", "DMR"), ("7K60F7W", "DMR"), ("4K00F1E", "NXDN / dPMR"), ("8K30F1W", "NXDN / dPMR"),
+    ("25K0D7W", "TETRA"), ("25K0G7W", "TETRA"), ("8K10F1E", "P25"), ("11K2F1E", "P25"),
+    ("12K5F1D", "Digital (Other)"), ("9K00F7W", "Digital (Other)"), ("XYZ", "XYZ"), (None, None),
+])
+def test_decode_mode(code, mode):
+    assert backend.decode_mode(code) == mode
+
+
+def test_mode_filter_column_and_csv_comment(database, tmp_path):
+    rows, total = backend.query_licences(database, {"mode": "Analogue (FM/NFM)"})
+    assert total and all(r["mode"] == "Analogue (FM/NFM)" for r in rows)
+    rows, _ = backend.query_licences(database, {}, sort="mode")
+    assert all("mode" in r for r in rows)
+    out = tmp_path / "scan.csv"
+    backend.export_scanner_csv(database, {"licence_number": "L001"}, out)
+    with open(out, newline="", encoding="utf-8") as handle:
+        assert next(csv.DictReader(handle))["Comment"] == "Mode: Analogue (FM/NFM)"
