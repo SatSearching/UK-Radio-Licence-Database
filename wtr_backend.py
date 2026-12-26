@@ -543,7 +543,9 @@ def _output(db_path, filters, output_path, progress, cancelled, kind):
                     writer = csv.DictWriter(out, fieldnames=columns)
                     writer.writeheader()
                 else:
-                    map_ = folium.Map(location=[54.5, -3], zoom_start=6)
+                    map_ = folium.Map(location=[54.5, -3], zoom_start=6, tiles="CartoDB positron")
+                    folium.TileLayer("CartoDB dark_matter", name="Dark Map").add_to(map_)
+                    folium.TileLayer("Esri.WorldImagery", name="Satellite").add_to(map_)
                     cluster = MarkerCluster().add_to(map_)
                     bounds = []
                 processed = 0
@@ -579,6 +581,7 @@ def _output(db_path, filters, output_path, progress, cancelled, kind):
                 if kind == "map":
                     if bounds:
                         map_.fit_bounds(bounds, max_zoom=14)
+                    folium.LayerControl().add_to(map_)
                     out.write(map_.get_root().render())
             _check_cancelled(cancelled)
         os.replace(temporary, path)
