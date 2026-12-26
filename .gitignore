@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.venv/
+build/
+dist/
+*.spec
+*.py[cod]
+wtr_database.db*
